@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magic Video Call - Admin Panel</title>
+<style>
+body { font-family: Arial, sans-serif; background: #f5f7fa; margin: 0; padding: 20px; }
+.card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+h1 { color: #1c1f24; }
+h2 { color: #2e6bff; border-bottom: 2px solid #eee; padding-bottom: 8px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid #eee; font-size: 14px; }
+button { background: #2e6bff; color: #fff; border: none; padding: 8px 14px; border-radius: 8px; cursor: pointer; margin-right: 6px; }
+button.reject { background: #e53935; }
+#loginBox input { padding: 10px; width: 100%; margin-bottom: 10px; box-sizing: border-box; }
+#loginBox button { width: 100%; padding: 12px; }
+#app { display: none; }
+.badge { padding: 4px 10px; border-radius: 20px; font-size: 12px; color: #fff; }
+.pending { background: #FFA726; }
+.approved { background: #2E9E5B; }
+</style>
+</head>
+<body>
+
+<div id="loginBox" class="card" style="max-width:400px;margin:60px auto;">
+  <h1>🔒 Admin Login</h1>
+  <input id="adminPassword" type="password" placeholder="Admin password">
+  <button onclick="tryLogin()">Login</button>
+  <p id="loginError" style="color:red;"></p>
+</div>
+
+<div id="app">
+  <h1>📹 Magic Video Call - Admin Panel</h1>
+
+  <div class="card">
+    <h2>💰 Pending Payments</h2>
+    <table id="paymentsTable">
+      <thead><tr><th>TrxID</th><th>User</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>👥 Users</h2>
+    <table id="usersTable">
+      <thead><tr><th>Name</th><th>Phone</th><th>Plan</th><th>Paired</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {
+  getFirestore, collection, getDocs, doc, updateDoc, query, where
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCtmWzwM5pHwZGSGAHAykahzHk2PZeEhzo",
+  authDomain: "magicvideocall.firebaseapp.com",
+  projectId: "magicvideocall",
+  storageBucket: "magicvideocall.firebasestorage.app",
+  messagingSenderId: "603242540225",
+  appId: "1:603242540225:web:452535e77c0156923d7840"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const ADMIN_PASSWORD = "admin123";
+
+window.tryLogin = function () {
+  const pass = document.getElementById("adminPassword").value;
+  if (pass === ADMIN_PASSWORD) {
+    document.getElementById("loginBox").style.display = "none";
+    document.getElementById("app").style.display = "block";
+    loadPayments();
+    loadUsers();
+  } else {
+    document.getElementById("loginError").innerText = "Wrong password";
+  }
+};
+
+async function loadPayments() {
+  const tbody = document.querySelector("#paymentsTable tbody");
+  tbody.innerHTML = "";
+  const snap = await getDocs(collection(db, "paymentRequests"));
+  snap.forEach((d) => {
+    const data = d.data();
+    const tr = document.createElement("tr");
+    const statusBadge = `<span class="badge ${data.status === 'pending' ? 'pending' : 'approved'}">${data.status}</span>`;
+    tr.innerHTML = `
+      <td>${d.id}</td>
+      <td>${data.uid}</td>
+      <td>${statusBadge}</td>
+      <td>${data.status === 'pending' ? `<button onclick="approvePayment('${d.id}','${data.uid}')">Approve</button><button class="reject" onclick="rejectPayment('${d.id}')">Reject</button>` : '-'}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+async function loadUsers() {
+  const tbody = document.querySelector("#usersTable tbody");
+  tbody.innerHTML = "";
+  const snap = await getDocs(collection(db, "users"));
+  snap.forEach((d) => {
+    const data = d.data();
+    const tr = document.createElement("tr");
+    const plan = data.plan === "paid" ? "⭐ Paid" : "Free";
+    tr.innerHTML = `
+      <td>${data.name || "-"}</td>
+      <td>${data.phone || "-"}</td>
+      <td>${plan}</td>
+      <td>${data.pairedWith ? "Yes" : "No"}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+window.approvePayment = async function (trxId, uid) {
+  const expiry = Date.now() + 30 * 24 * 60 * 60 * 1000;
+  await updateDoc(doc(db, "paymentRequests", trxId), { status: "approved" });
+  await updateDoc(doc(db, "users", uid), { plan: "paid", expiryDate: expiry });
+  alert("Approved! User is now Paid for 30 days.");
+  loadPayments();
+  loadUsers();
+};
+
+window.rejectPayment = async function (trxId) {
+  await updateDoc(doc(db, "paymentRequests", trxId), { status: "rejected" });
+  loadPayments();
+};
+</script>
+</body>
+</html>
